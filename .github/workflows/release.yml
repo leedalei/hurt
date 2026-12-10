@@ -80,15 +80,22 @@ jobs:
           Copy-Item "target/$target/release/hurt.exe" "dist/$name/hurt.exe"
           Copy-Item README.md, README.zh-CN.md, LICENSE "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip" -Force
+          Remove-Item -Recurse -Force "dist/$name"
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           Add-Content -Path "dist/SHA256SUMS" -Value "$hash  $name.zip"
           Get-Content dist/SHA256SUMS
 
+      # 只上传最终压缩包与校验和：构建中间产物不进 artifact，且仅保留 1 天
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
-          path: dist/*
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS
           if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
   release:
     name: publish release
