@@ -15,22 +15,26 @@ permissions:
 
 jobs:
   build:
-    name: build ${{ matrix.target }}
+    name: build ${{ matrix.artifact }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          # macOS 只占一个 runner：arm64 原生构建 + x86_64 交叉编译
           - os: macos-latest
             target: aarch64-apple-darwin
-          - os: macos-latest
-            target: x86_64-apple-darwin
+            extra_target: x86_64-apple-darwin
+            artifact: macos
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            artifact: linux-x86_64
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            artifact: linux-aarch64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            artifact: windows-x86_64
     steps:
       - uses: actions/checkout@v4
 
@@ -38,19 +42,30 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Add extra target
+        if: matrix.extra_target
+        run: rustup target add ${{ matrix.extra_target }}
+
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: ${{ matrix.artifact }}
 
       - name: Build
         run: cargo build --release --target ${{ matrix.target }}
 
+      - name: Build extra target
+        if: matrix.extra_target
+        run: cargo build --release --target ${{ matrix.extra_target }}
+
       - name: Smoke test
         shell: bash
         run: |
-          bin="target/${{ matrix.target }}/release/hurt"
-          if [ "${{ runner.os }}" = "Windows" ]; then bin="$bin.exe"; fi
-          "$bin" --version
+          set -euo pipefail
+          for target in ${{ matrix.target }} ${{ matrix.extra_target }}; do
+            bin="target/${target}/release/hurt"
+            if [ "${{ runner.os }}" = "Windows" ]; then bin="${bin}.exe"; fi
+            "$bin" --version
+          done
 
       - name: Package (unix)
         if: runner.os != 'Windows'
@@ -58,15 +73,16 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          target="${{ matrix.target }}"
-          name="hurt-${tag}-${target}"
-          mkdir -p "dist/${name}"
-          cp "target/${target}/release/hurt" "dist/${name}/hurt"
-          cp README.md README.zh-CN.md LICENSE "dist/${name}/"
-          tar -czf "dist/${name}.tar.gz" -C dist "${name}"
-          rm -rf "dist/${name}"
-          hash="$(shasum -a 256 "dist/${name}.tar.gz" | awk '{print $1}')"
-          printf '%s  %s\n' "$hash" "${name}.tar.gz" >> dist/SHA256SUMS
+          for target in ${{ matrix.target }} ${{ matrix.extra_target }}; do
+            name="hurt-${tag}-${target}"
+            mkdir -p "dist/${name}"
+            cp "target/${target}/release/hurt" "dist/${name}/hurt"
+            cp README.md README.zh-CN.md LICENSE "dist/${name}/"
+            tar -czf "dist/${name}.tar.gz" -C dist "${name}"
+            rm -rf "dist/${name}"
+            hash="$(shasum -a 256 "dist/${name}.tar.gz" | awk '{print $1}')"
+            printf '%s  %s\n' "$hash" "${name}.tar.gz" >> dist/SHA256SUMS
+          done
           cat dist/SHA256SUMS
 
       - name: Package (windows)
@@ -88,7 +104,7 @@ jobs:
       # 只上传最终压缩包与校验和：构建中间产物不进 artifact，且仅保留 1 天
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.target }}
+          name: ${{ matrix.artifact }}
           path: |
             dist/*.tar.gz
             dist/*.zip
