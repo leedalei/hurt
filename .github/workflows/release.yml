@@ -147,7 +147,7 @@ jobs:
             $0 ~ "^## \\[" ver "\\]" { flag = 1; next }
             flag && /^## \[/ { exit }
             flag { print }
-          ' CHANGELOG.md > notes.md
+          ' CHANGELOG.md | sed '/^\[[^]]*\]: /d' > notes.md
 
           if [ ! -s notes.md ]; then
             echo "CHANGELOG.md 未找到 $version 段落，回退到 GitHub 自动生成"
