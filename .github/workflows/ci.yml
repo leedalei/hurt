@@ -16,7 +16,7 @@ concurrency:
 jobs:
   branch-name:
     name: Branch naming
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Check branch name
@@ -34,7 +34,7 @@ jobs:
 
   pr-title:
     name: PR title (Conventional Commits)
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
