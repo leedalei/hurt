@@ -1,0 +1,27 @@
+# Changelog
+
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-10
+
+### Added
+
+- 双作用域工作区：自动挂载当前目录（local）与全局共享集合（global，默认 `~/.config/hurt/global`），支持作用域筛选与跨作用域复制/移动。
+- 完整 API 与分组 CRUD：新建、重命名、移动、复制、删除、模糊搜索。
+- Postman 风格分栏 TUI：左侧分组树 + 右上请求源码 + 右下响应检查器（Body / Headers / Asserts / Raw 四个标签）。
+- 内置编辑器与外部 `$EDITOR` 两种编辑方式，外部编辑返回后自动重载。
+- 多步链式请求的逐步响应查看、单面板全屏放大、HTML 验收报告一键生成并在浏览器打开。
+- 6 套主题色卡（GitHub Light / Flexoki Light / Catppuccin Latte / Tokyo Night / Flexoki Dark / Catppuccin Mocha）与中英文双语界面。
+- 完全可自定义的快捷键映射（写入 `config.toml`，支持热重载）。
+- Agent 友好的结构化 CLI：`list` / `show` / `add` / `update` / `mv` / `cp` / `rename` / `rm` / `group` / `run` / `env` / `info` / `skill`，均支持 `--json` 与语义化退出码。
+- `hurt upgrade`：基于 GitHub Releases 的新版本检测与一键自升级（SHA256 校验后替换二进制）。
+- `hurt doctor`：环境自检（hurl 是否可用、配置与目录是否就绪、可选检查新版本）。
+- `hurt setup`：自动识别 brew / cargo / scoop 并一键安装 hurl。
+- `scripts/install.sh` 与 `scripts/install.ps1`：一键安装脚本，先探测 hurl，缺失时自动补齐，再安装 hurt。
+- TUI 启动时后台静默检测新版本，顶栏提示并可通过 `hurt upgrade` 升级（可用 `check_updates = false` 或 `HURT_NO_UPDATE_CHECK=1` 关闭）。
+- GitHub Actions：CI（分支命名、PR 标题、fmt、clippy、test、build）与 tag 触发的多平台发包（macOS arm64/x86_64、Linux x86_64/arm64、Windows x86_64），Release 附带更新日志与 SHA256SUMS。
+
+[Unreleased]: https://github.com/leedalei/hurt/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/leedalei/hurt/releases/tag/v0.1.0

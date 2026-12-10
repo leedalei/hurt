@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 160" width="460" height="160" role="img" aria-label="hurt logo dark">
+  <defs>
+    <linearGradient id="heartLeftDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF7B89"/>
+      <stop offset="100%" stop-color="#E04F62"/>
+    </linearGradient>
+    <linearGradient id="heartRightDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F26374"/>
+      <stop offset="100%" stop-color="#C2384C"/>
+    </linearGradient>
+    <filter id="softShadowDark" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- Broken Heart Emblem -->
+  <g transform="translate(26, 18)" filter="url(#softShadowDark)">
+    <path
+      d="M 56 30
+         C 48 12, 22 10, 11 26
+         C 0 42, 4 64, 21 80
+         L 54 111
+         L 48 87
+         L 61 70
+         L 47 54
+         Z"
+      fill="url(#heartLeftDark)"
+    />
+    <g transform="translate(9, 4) rotate(5, 76, 62)">
+      <path
+        d="M 60 30
+           C 68 12, 94 10, 105 26
+           C 116 42, 112 64, 95 80
+           L 61 111
+           L 55 87
+           L 68 70
+           L 54 54
+           Z"
+        fill="url(#heartRightDark)"
+      />
+    </g>
+    <polygon points="56,118 62,113 60,122" fill="#FF7B89" opacity="0.9"/>
+  </g>
+
+  <!-- Wordmark: hurt -->
+  <text
+    x="176"
+    y="104"
+    font-family="ui-rounded, 'SF Pro Rounded', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+    font-size="94"
+    font-weight="800"
+    letter-spacing="-1.2"
+    fill="#EAE8DF"
+  >hurt</text>
+
+  <!-- Accent dot -->
+  <circle cx="368" cy="96" r="7.5" fill="#FF7B89"/>
+
+  <!-- Tagline -->
+  <text
+    x="180"
+    y="134"
+    font-family="ui-monospace, 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace"
+    font-size="13.5"
+    font-weight="600"
+    letter-spacing="1.8"
+    fill="#9A9790"
+  >FAST RUST TUI FOR HURL</text>
+</svg>

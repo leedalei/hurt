@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 贡献指南 / Contributing
+    url: https://github.com/leedalei/hurt/blob/main/CONTRIBUTING.zh-CN.md
+    about: 分支规范、提交规范、PR 与发版流程
+  - name: 安全问题 / Security
+    url: https://github.com/leedalei/hurt/security/advisories/new
+    about: 私密上报安全漏洞，请勿开公开 Issue
