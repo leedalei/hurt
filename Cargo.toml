@@ -31,7 +31,7 @@ flate2 = "1.0"
 tar = "0.4"
 
 [target.'cfg(windows)'.dependencies]
-zip = { version = "2.2", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 
 [profile.release]
 opt-level = 3
