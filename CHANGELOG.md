@@ -4,12 +4,18 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - 刷新功能升级：按 `R`（可在 `config.toml` 自定义）重读配置文件（全局目录 / 主题 / 键位 / 语言 / 排版）、重新扫描本地与全局目录树、重新加载当前 API 内容，并清理已失效的环境变量选择与执行结果；底栏新增刷新快捷键提示。刷新会保留启动时的 `--global-dir` / `--theme` 覆盖项。
 
-## [0.1.0] - 2026-12-10
+### Changed
 
+- 依赖升级：ratatui 0.29 → 0.30、crossterm 0.28 → 0.29、dirs 5 → 7、sha2 0.10 → 0.11、zip 2 → 9。
+- GitHub Actions 升级：actions/checkout v7、actions/upload-artifact v7、actions/download-artifact v8、softprops/action-gh-release v3、amannn/action-semantic-pull-request v6（消除 Node.js 20 弃用告警）。
+
+## [0.1.0] - 2026-12-10
 ### Added
 
 - 双作用域工作区：自动挂载当前目录（local）与全局共享集合（global，默认 `~/.config/hurt/global`），支持作用域筛选与跨作用域复制/移动。
@@ -27,5 +33,6 @@
 - TUI 启动时后台静默检测新版本，顶栏提示并可通过 `hurt upgrade` 升级（可用 `check_updates = false` 或 `HURT_NO_UPDATE_CHECK=1` 关闭）。
 - GitHub Actions：CI（分支命名、PR 标题、fmt、clippy、test、build）与 tag 触发的多平台发包（macOS arm64/x86_64、Linux x86_64/arm64、Windows x86_64），Release 附带更新日志与 SHA256SUMS。
 
-[Unreleased]: https://github.com/leedalei/hurt/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/leedalei/hurt/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/leedalei/hurt/releases/tag/v0.2.0
 [0.1.0]: https://github.com/leedalei/hurt/releases/tag/v0.1.0
