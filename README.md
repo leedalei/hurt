@@ -208,7 +208,7 @@ hurt skill install --target claude
 | Management | `e` / `i` | Edit source inline (`Ctrl+S` save, `Ctrl+R` save &amp; run) |
 | Management | `E` | Open in external `$EDITOR` |
 | Management | `r` / `m` / `y` / `P` / `d` | Rename / Move / Duplicate / Copy across scope / Delete |
-| Management | `/` / `S` / `R` | Fuzzy search / Cycle scope view / Rescan |
+| Management | `/` / `S` / `R` | Fuzzy search / Cycle scope view / Refresh (reload config, list & global info) |
 | Layout &amp; System | `f` / `[` `]` / `-` `+` | Toggle zoom / Resize sidebar / Adjust vertical split |
 | Layout &amp; System | `s` / `T` / `K` / `?` / `q` | Settings / Theme picker / Edit `config.toml` / Help / Quit |
 

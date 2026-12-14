@@ -1009,6 +1009,7 @@ fn render_bottom_bar(frame: &mut Frame, app: &App, theme: &Theme, area: Rect) {
                 km.primary_key(Action::OpenHtmlReport),
                 t(lang, "报告", "HTML"),
             ),
+            (km.primary_key(Action::Refresh), t(lang, "刷新", "Refresh")),
             (
                 km.primary_key(Action::ToggleTheme),
                 t(lang, "主题", "Theme"),
