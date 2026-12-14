@@ -69,7 +69,7 @@ fn parse_theme_mode(raw: &str) -> std::result::Result<ThemeMode, String> {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let config = AppConfig::load(cli.config, cli.global_dir, cli.theme)?;
+    let config = AppConfig::load(cli.config.clone(), cli.global_dir.clone(), cli.theme)?;
     let local_root = match cli.dir {
         Some(dir) => dir.canonicalize().unwrap_or(dir),
         None => std::env::current_dir().context("获取当前目录失败")?,
@@ -102,7 +102,7 @@ fn main() -> Result<()> {
     }));
 
     let mut terminal = setup_terminal()?;
-    let mut app = App::new(config, local_root);
+    let mut app = App::new(config, local_root).with_overrides(cli.global_dir.clone(), cli.theme);
 
     let run_result = run_event_loop(&mut terminal, &mut app);
     let _ = restore_terminal();

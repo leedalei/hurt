@@ -3,7 +3,8 @@ use crate::config::{Action, AppConfig};
 use crate::editor::TextEditor;
 use crate::i18n::{t, Language, UiDensity};
 use crate::runner::{execute_hurl, generate_and_open_html_report, RunResult};
-use crate::theme::{Theme, ThemePreset};
+use crate::setup;
+use crate::theme::{Theme, ThemeMode, ThemePreset};
 use crate::update::{self, UpdateNotice};
 use crate::workspace::{
     build_tree, copy_api_to_dir, create_api, create_group, delete_entry, duplicate_api,
@@ -159,6 +160,8 @@ pub struct App {
     run_tx: Sender<RunResult>,
     run_rx: Receiver<RunResult>,
     update_rx: Option<Receiver<UpdateNotice>>,
+    override_global_dir: Option<PathBuf>,
+    override_theme: Option<ThemeMode>,
 }
 
 impl App {
@@ -214,6 +217,8 @@ impl App {
             run_tx,
             run_rx,
             update_rx,
+            override_global_dir: None,
+            override_theme: None,
         };
 
         app.refresh_tree(None);
@@ -227,6 +232,13 @@ impl App {
         }
 
         app
+    }
+
+    /// 记录启动时的 CLI 覆盖项（刷新重读配置时需要保留）
+    pub fn with_overrides(mut self, global_dir: Option<PathBuf>, theme: Option<ThemeMode>) -> Self {
+        self.override_global_dir = global_dir;
+        self.override_theme = theme;
+        self
     }
 
     pub fn theme(&self) -> Theme {
@@ -308,6 +320,125 @@ impl App {
             kind,
             created_at: Instant::now(),
         });
+    }
+
+    /// 全量刷新：重读配置（全局目录 / 主题 / 键位）、重新扫描本地与全局目录树、
+    /// 重新加载当前 API 内容，并清理已失效的环境变量选择与执行结果。
+    pub fn reload_workspace(&mut self) {
+        let mut notes: Vec<String> = Vec::new();
+
+        // 1. 配置与全局信息（保留启动时的 CLI 覆盖项）
+        let prev_global_dir = self.config.global_dir.clone();
+        match AppConfig::load(
+            Some(self.config.config_path.clone()),
+            self.override_global_dir.clone(),
+            self.override_theme,
+        ) {
+            Ok(new_cfg) => {
+                self.sidebar_percent = new_cfg.sidebar_percent;
+                self.request_percent = new_cfg.request_percent;
+                self.resolved_theme = new_cfg.theme.resolve();
+                self.language = new_cfg.language;
+                self.density = new_cfg.density;
+                self.config = new_cfg;
+                if self.config.global_dir != prev_global_dir {
+                    notes.push(format!(
+                        "{}: {}",
+                        t(self.language, "全局目录已更新", "Global dir updated"),
+                        self.config.global_dir.display()
+                    ));
+                }
+            }
+            Err(err) => notes.push(format!(
+                "{}: {err}",
+                t(self.language, "配置重载失败", "Config reload failed")
+            )),
+        }
+
+        // 2. 已选环境变量文件可能已被删除
+        if let Some(env) = self.selected_env.clone() {
+            if !env.path.exists() {
+                self.selected_env = None;
+                notes.push(
+                    t(
+                        self.language,
+                        "已选环境变量文件不存在，已取消选择",
+                        "Selected env file is gone, cleared",
+                    )
+                    .to_string(),
+                );
+            }
+        }
+
+        // 3. 重新扫描本地 + 全局目录树
+        self.refresh_tree(None);
+
+        // 4. 当前 API 内容从磁盘重新读取
+        if let Some(path) = self.current_api_path.clone() {
+            if path.exists() {
+                self.load_api_file(&path);
+            } else {
+                self.current_api_path = None;
+                self.current_api_content.clear();
+                self.current_api_method.clear();
+                self.current_api_url.clear();
+                self.request_scroll = 0;
+                self.response_scroll = 0;
+                self.response_entry_idx = 0;
+            }
+        }
+
+        // 5. 清理已删除文件的执行结果与运行中标记
+        self.results.retain(|path, _| path.exists());
+        self.running_paths.retain(|path| path.exists());
+
+        // 6. hurl 引擎状态
+        if !setup::detect_hurl(&self.config.hurl_bin).available {
+            notes.push(
+                t(
+                    self.language,
+                    "未检测到 hurl，可执行 hurt setup 安装",
+                    "hurl not found, run hurt setup",
+                )
+                .to_string(),
+            );
+        }
+
+        // 7. 汇总提示
+        let (local_count, global_count) = self.api_counts();
+        let mut message = format!(
+            "{}: {} {} / {} {}",
+            t(self.language, "已刷新", "Refreshed"),
+            local_count,
+            t(self.language, "本地", "local"),
+            global_count,
+            t(self.language, "全局", "global"),
+        );
+        for note in &notes {
+            message.push_str(" · ");
+            message.push_str(note);
+        }
+        let kind = if notes.is_empty() {
+            ToastKind::Success
+        } else {
+            ToastKind::Info
+        };
+        self.set_toast(message, kind);
+    }
+
+    /// 当前可见列表中的本地 / 全局 API 数量
+    pub fn api_counts(&self) -> (usize, usize) {
+        let mut local = 0usize;
+        let mut global = 0usize;
+        for node in &self.nodes {
+            if matches!(node.kind, TreeNodeKind::Api { .. }) {
+                match node.scope {
+                    Scope::Local => local += 1,
+                    Scope::Global => global += 1,
+                }
+            }
+        }
+        (local, global)
     }
 
     pub fn refresh_tree(&mut self, focus_path: Option<PathBuf>) {
@@ -998,10 +1129,7 @@ impl App {
                 );
             }
             Action::SelectEnv => self.open_env_modal(),
-            Action::Refresh => {
-                self.refresh_tree(None);
-                self.set_toast("已重新扫描当前目录与全局目录", ToastKind::Info);
-            }
+            Action::Refresh => self.reload_workspace(),
             Action::OpenHtmlReport => self.open_html_report(),
             Action::CopyOutput => self.copy_response_body(),
             Action::CopyCurl => self.copy_curl_command(),
@@ -1458,5 +1586,51 @@ impl App {
             Ok(()) => self.set_toast("已复制 cURL 命令到剪贴板", ToastKind::Success),
             Err(err) => self.set_toast(err.to_string(), ToastKind::Error),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("hurt-app-test-{tag}-{nanos}"));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn reload_workspace_syncs_new_and_removed_files() {
+        let base = temp_dir("reload");
+        let local = base.join("local");
+        let global = base.join("global");
+        fs::create_dir_all(&local).unwrap();
+        fs::create_dir_all(&global).unwrap();
+
+        let mut config =
+            AppConfig::load(Some(base.join("config.toml")), Some(global.clone()), None).unwrap();
+        // 测试中不触发联网检查
+        config.check_updates = false;
+
+        let mut app = App::new(config, local.clone()).with_overrides(Some(global.clone()), None);
+        assert_eq!(app.api_counts(), (0, 0));
+
+        fs::write(local.join("a.hurl"), "GET http://localhost/a\nHTTP 200\n").unwrap();
+        fs::write(global.join("b.hurl"), "GET http://localhost/b\nHTTP 200\n").unwrap();
+
+        app.reload_workspace();
+        assert_eq!(app.api_counts(), (1, 1));
+        assert!(app.toast.is_some());
+
+        fs::remove_file(global.join("b.hurl")).unwrap();
+        app.reload_workspace();
+        assert_eq!(app.api_counts(), (1, 0));
+
+        let _ = fs::remove_dir_all(&base);
     }
 }
