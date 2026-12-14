@@ -96,7 +96,7 @@ hurt upgrade          # 检测新版本 → 下载 → SHA256 校验 → 替换�
 hurt upgrade --check  # 只检测并打印更新日志
 ```
 
-TUI 启动时也会在后台静默检测新版本，命中后顶栏会出现升级提示。可在 `config.toml` 里设置 `check_updates = false`，或用环境变量 `HURT_NO_UPDATE_CHECK=1` 关闭。
+TUI 启动时也会在后台静默检测新版本，命中后顶栏会出现升级提示；按 `U` 可随时手动检查、查看更新日志并一键升级（下载 → SHA256 校验 → 替换二进制）。可在 `config.toml` 里设置 `check_updates = false`，或用环境变量 `HURT_NO_UPDATE_CHECK=1` 关闭启动检测。
 
 ### 环境自检与 hurl 安装
 
@@ -210,7 +210,7 @@ hurt skill install --target claude
 | 管理 | `r` / `m` / `y` / `P` / `d` | 重命名 / 移动分组 / 复制 / 跨作用域复制 / 删除 |
 | 管理 | `/` / `S` / `R` | 模糊搜索 / 切换作用域视图 / 刷新（重载配置、列表与全局信息） |
 | 布局与系统 | `f` / `[` `]` / `-` `+` | 全屏放大当前面板 / 调左右宽度 / 调上下比例 |
-| 布局与系统 | `s` / `T` / `K` / `?` / `q` | 设置面板 / 选择色卡 / 编辑 `config.toml` / 帮助 / 退出 |
+| 布局与系统 | `s` / `T` / `K` / `U` / `?` / `q` | 设置面板 / 选择色卡 / 编辑 `config.toml` / 检查更新 / 帮助 / 退出 |
 
 ## 自定义配置（`~/.config/hurt/config.toml`）
 

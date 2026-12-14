@@ -1196,7 +1196,7 @@ fn confirm(prompt: &str) -> Result<bool> {
 }
 
 fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
-    let release = match update::fetch_latest(Duration::from_secs(15)) {
+    let release = match update::latest_release(Duration::from_secs(15)) {
         Ok(release) => release,
         Err(err) => {
             if args.json {

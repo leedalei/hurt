@@ -96,7 +96,7 @@ hurt upgrade          # detect a new release, download, verify SHA256, replace t
 hurt upgrade --check  # only check and print the release changelog
 ```
 
-The TUI also checks for new releases silently in the background on startup and shows an indicator in the top bar. Disable it with `check_updates = false` in `config.toml` or `HURT_NO_UPDATE_CHECK=1`.
+The TUI also checks for new releases silently in the background on startup and shows an indicator in the top bar. Press `U` to check on demand, read the changelog, and upgrade in place (download → SHA256 verify → replace binary). Disable the startup check with `check_updates = false` in `config.toml` or `HURT_NO_UPDATE_CHECK=1`.
 
 ### Environment check & hurl installation
 
@@ -210,7 +210,7 @@ hurt skill install --target claude
 | Management | `r` / `m` / `y` / `P` / `d` | Rename / Move / Duplicate / Copy across scope / Delete |
 | Management | `/` / `S` / `R` | Fuzzy search / Cycle scope view / Refresh (reload config, list & global info) |
 | Layout &amp; System | `f` / `[` `]` / `-` `+` | Toggle zoom / Resize sidebar / Adjust vertical split |
-| Layout &amp; System | `s` / `T` / `K` / `?` / `q` | Settings / Theme picker / Edit `config.toml` / Help / Quit |
+| Layout &amp; System | `s` / `T` / `K` / `U` / `?` / `q` | Settings / Theme picker / Edit `config.toml` / Check updates / Help / Quit |
 
 ## Configuration (`~/.config/hurt/config.toml`)
 

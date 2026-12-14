@@ -145,28 +145,103 @@ pub struct UpdateStatus {
     pub error: Option<String>,
 }
 
-/// 检查更新（永不失败，网络错误写入 error 字段）
+/// 通过 releases/latest 的 302 重定向解析最新 tag（不依赖 API，没有匿名限流）
+pub fn fetch_latest_tag_via_redirect(timeout: Duration) -> Result<String> {
+    let url = format!("https://github.com/{}/releases/latest", repo_slug());
+    let agent = ureq::AgentBuilder::new()
+        .timeout(timeout)
+        .user_agent(USER_AGENT)
+        .redirects(0)
+        .build();
+    let resp = with_auth(agent.get(&url))
+        .call()
+        .map_err(|err| anyhow!("请求 {url} 失败：{err}"))?;
+    let location = resp.header("location").unwrap_or_default().to_string();
+    let tag = location
+        .rsplit("/tag/")
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if tag.is_empty() || tag.contains('/') {
+        return Err(anyhow!("未从重定向解析到 tag（Location: {location}）"));
+    }
+    Ok(tag)
+}
+
+/// 不依赖 API 构造 ReleaseInfo：产物下载地址按发包命名规则拼接
+pub fn release_from_tag(tag: &str) -> ReleaseInfo {
+    let base = format!("https://github.com/{}/releases/download/{tag}", repo_slug());
+    let mut assets = Vec::new();
+    if let Ok(triple) = target_triple() {
+        let ext = if cfg!(windows) { "zip" } else { "tar.gz" };
+        let name = format!("hurt-{tag}-{triple}.{ext}");
+        assets.push(ReleaseAsset {
+            browser_download_url: format!("{base}/{name}"),
+            name,
+            size: 0,
+        });
+    }
+    assets.push(ReleaseAsset {
+        name: "SHA256SUMS".to_string(),
+        browser_download_url: format!("{base}/SHA256SUMS"),
+        size: 0,
+    });
+    ReleaseInfo {
+        tag_name: tag.to_string(),
+        name: None,
+        html_url: format!("https://github.com/{}/releases/tag/{tag}", repo_slug()),
+        body: None,
+        prerelease: tag.contains('-'),
+        assets,
+    }
+}
+
+/// 获取最新 Release：优先 GitHub API；API 不可用（如 403 匿名限流）时回退到重定向解析
+pub fn latest_release(timeout: Duration) -> Result<ReleaseInfo> {
+    match fetch_latest(timeout) {
+        Ok(release) => Ok(release),
+        Err(api_err) => {
+            let tag = fetch_latest_tag_via_redirect(timeout)
+                .map_err(|err| anyhow!("{api_err}；回退解析也失败：{err}"))?;
+            Ok(release_from_tag(&tag))
+        }
+    }
+}
+
+fn status_from_release(release: &ReleaseInfo, current: String) -> UpdateStatus {
+    let latest = release.version().to_string();
+    UpdateStatus {
+        update_available: is_newer(&latest, &current),
+        latest: Some(latest),
+        release_url: Some(release.html_url.clone()),
+        changelog: release.body.clone().filter(|b| !b.trim().is_empty()),
+        current,
+        error: None,
+    }
+}
+
 pub fn check(timeout: Duration) -> UpdateStatus {
     let current = current_version().to_string();
     match fetch_latest(timeout) {
-        Ok(release) => {
-            let latest = release.version().to_string();
-            UpdateStatus {
-                update_available: is_newer(&latest, &current),
-                latest: Some(latest),
-                release_url: Some(release.html_url.clone()),
-                changelog: release.body.clone().filter(|b| !b.trim().is_empty()),
-                current,
-                error: None,
+        Ok(release) => status_from_release(&release, current),
+        Err(api_err) => match fetch_latest_tag_via_redirect(timeout) {
+            Ok(tag) => {
+                let release = release_from_tag(&tag);
+                let mut status = status_from_release(&release, current);
+                status.error = Some(format!(
+                    "GitHub API 不可用（{api_err}），已回退到 releases/latest 重定向；更新日志不可用"
+                ));
+                status
             }
-        }
-        Err(err) => UpdateStatus {
-            current,
-            latest: None,
-            update_available: false,
-            release_url: None,
-            changelog: None,
-            error: Some(err.to_string()),
+            Err(err) => UpdateStatus {
+                current,
+                latest: None,
+                update_available: false,
+                release_url: None,
+                changelog: None,
+                error: Some(format!("{api_err}；回退解析也失败：{err}")),
+            },
         },
     }
 }
@@ -174,7 +249,6 @@ pub fn check(timeout: Duration) -> UpdateStatus {
 #[derive(Debug, Clone)]
 pub struct UpdateNotice {
     pub latest: String,
-    pub url: String,
 }
 
 /// TUI 用：后台线程静默检查，命中新版本才推送通知
@@ -183,10 +257,48 @@ pub fn spawn_background_check() -> Receiver<UpdateNotice> {
     thread::spawn(move || {
         let status = check(Duration::from_secs(6));
         if status.update_available {
-            if let (Some(latest), Some(url)) = (status.latest, status.release_url) {
-                let _ = tx.send(UpdateNotice { latest, url });
+            if let Some(latest) = status.latest {
+                let _ = tx.send(UpdateNotice { latest });
             }
         }
+    });
+    rx
+}
+
+#[derive(Debug, Clone)]
+pub enum UpgradeOutcome {
+    Success { version: String },
+    Failed(String),
+}
+
+/// TUI 手动检查：后台返回完整状态（含更新日志与错误信息）
+pub fn spawn_full_check() -> Receiver<UpdateStatus> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(check(Duration::from_secs(10)));
+    });
+    rx
+}
+
+/// TUI 一键升级：后台完成「检查 → 下载 → SHA256 校验 → 替换二进制」
+pub fn spawn_upgrade() -> Receiver<UpgradeOutcome> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let outcome = match latest_release(Duration::from_secs(15)) {
+            Ok(release) => {
+                let latest = release.version().to_string();
+                if !is_newer(&latest, current_version()) {
+                    UpgradeOutcome::Failed(format!("当前已是最新版本 v{}", current_version()))
+                } else {
+                    match perform_self_update(&release) {
+                        Ok(_) => UpgradeOutcome::Success { version: latest },
+                        Err(err) => UpgradeOutcome::Failed(err.to_string()),
+                    }
+                }
+            }
+            Err(err) => UpgradeOutcome::Failed(err.to_string()),
+        };
+        let _ = tx.send(outcome);
     });
     rx
 }
