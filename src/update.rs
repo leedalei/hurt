@@ -325,7 +325,8 @@ fn extract_binary(archive: &Path, work_dir: &Path) -> Result<PathBuf> {
         let mut zip = zip::ZipArchive::new(file).context("读取 zip 失败")?;
         for idx in 0..zip.len() {
             let mut entry = zip.by_index(idx)?;
-            let name = entry.name().to_string();
+            // zip 9.x 的 name() 返回 Result<Cow<str>, ZipError>
+            let name = entry.name()?.to_string();
             if name == bin_name || name.ends_with(&format!("/{bin_name}")) {
                 let mut out = fs::File::create(&dest)?;
                 std::io::copy(&mut entry, &mut out)?;

@@ -74,3 +74,18 @@ jobs:
       - run: cargo build --release
       - name: Smoke test
         run: ./target/release/hurt --version
+
+  # Windows 专属代码（如自升级的 zip 解压分支）只有这里和发包工作流会编译
+  build-windows:
+    name: build (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows
+      - run: cargo build --release
+      - name: Smoke test
+        shell: pwsh
+        run: ./target/release/hurt.exe --version
