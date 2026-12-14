@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Fixed
 
 - 主题自动判定改为「默认深色，只有终端通过 `COLORFGBG` 明确报告浅色背景时才用浅色」，不再参考系统外观；修复深色终端下整屏被铺成白底（白屏）的问题。
@@ -43,6 +45,7 @@
 - TUI 启动时后台静默检测新版本，顶栏提示并可通过 `hurt upgrade` 升级（可用 `check_updates = false` 或 `HURT_NO_UPDATE_CHECK=1` 关闭）。
 - GitHub Actions：CI（分支命名、PR 标题、fmt、clippy、test、build）与 tag 触发的多平台发包（macOS arm64/x86_64、Linux x86_64/arm64、Windows x86_64），Release 附带更新日志与 SHA256SUMS。
 
-[Unreleased]: https://github.com/leedalei/hurt/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/leedalei/hurt/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/leedalei/hurt/releases/tag/v0.3.0
 [0.2.0]: https://github.com/leedalei/hurt/releases/tag/v0.2.0
 [0.1.0]: https://github.com/leedalei/hurt/releases/tag/v0.1.0
