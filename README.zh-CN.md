@@ -65,7 +65,7 @@
   - `3:Asserts` — 逐条展示 `[Asserts]` 通过/失败结果与 `[Captures]` 捕获变量
   - `4:Raw` — 完整 `hurl` 调试日志
   - 支持多步链式请求 `<` / `>` 逐条切步查看，支持 `f` 单面板全屏放大
-- **与 Hurl 验收无缝衔接**：按 `v` 切换 `.env` / `.vars` 环境变量文件，按 `c` 复制响应体、按 `C` 复制等价 `cURL`，按 `H` 一键生成并在浏览器打开原生 Hurl HTML 验收报告。
+- **与 Hurl 验收无缝衔接**：按 `v` 切换 `.env` / `.vars` 环境变量文件（选择会按工作目录自动记住，下次启动或刷新自动恢复），按 `c` 复制响应体、按 `C` 复制等价 `cURL`，按 `H` 一键生成并在浏览器打开原生 Hurl HTML 验收报告。
 - **6 套内置高端设计色卡**：`GitHub Light`、`Flexoki Light`、`Catppuccin Latte`、`Tokyo Night`、`Flexoki Dark`、`Catppuccin Mocha`——整屏独立深/浅画布渲染，非编辑区极简克制，仅编辑与 JSON 区保留低饱和度语法高亮；按 `T` 可实时全屏预览并持久化。
 - **中英双语 &amp; 设置面板（`s`）**：实时切换简体中文 / English，调节 3 档界面排版密度（紧凑 / 标准 / 宽松）、分栏比例，并支持在面板内直接修改**全局目录存放位置**（支持 `~/` 展开与自动创建目录），所有变更自动写入 `config.toml`。
 - **全快捷键自定义**：默认吸收 Vim / Lazygit / Yazi 肌肉记忆，全部动作均可在 `~/.config/hurt/config.toml` 自定义改键（支持单键、组合键、多键列表），按 `K` 编辑后自动热重载，按 `?` 实时查看生效键位。
@@ -218,7 +218,7 @@ hurt skill install --target claude
 
 ```toml
 language = "zh"              # "zh" | "en"
-theme = "auto"               # "auto" | "github-light" | "flexoki-light" | "catppuccin-latte" | "tokyo-night" | "flexoki-dark" | "catppuccin-mocha"
+theme = "auto"               # "auto"（默认深色，仅当终端报告浅色背景时用浅色）| "github-light" | "flexoki-light" | "catppuccin-latte" | "tokyo-night" | "flexoki-dark" | "catppuccin-mocha"
 density = "normal"           # "compact" | "normal" | "comfortable"
 global_dir = "~/.config/hurt/global"
 hurl_bin = "hurl"
@@ -231,6 +231,10 @@ request_percent = 46
 run = ["enter", "ctrl+r", "f5"]
 open_settings = ["s", "ctrl+,"]
 toggle_theme = ["T"]
+
+# 自动写入：按 v 选中的环境变量文件，按工作目录记住
+[env_memory]
+"/path/to/project" = "/path/to/project/local.env"
 ```
 
 ## 贡献

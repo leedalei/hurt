@@ -1,6 +1,5 @@
 use ratatui::style::Color;
 use serde::{Deserialize, Serialize};
-use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -455,32 +454,45 @@ impl Theme {
     }
 }
 
-pub fn detect_terminal_preset() -> ThemePreset {
-    if let Ok(val) = std::env::var("COLORFGBG") {
+/// 根据终端上报的背景色（COLORFGBG，形如 "fg;bg"）选择主题。
+/// 只有终端明确报告浅色背景（bg 为 7 或 15）时才用浅色，其余一律深色。
+///
+/// 不再参考系统外观（macOS AppleInterfaceStyle）：深色终端 + 浅色系统外观时，
+/// 浅色主题会把整屏铺成白底，看起来就是一块白屏。
+pub fn preset_from_colorfgbg(val: Option<&str>) -> ThemePreset {
+    if let Some(val) = val {
         if let Some(bg_str) = val.split(';').next_back() {
             if let Ok(bg) = bg_str.trim().parse::<u8>() {
                 if bg == 7 || bg == 15 {
                     return ThemePreset::GithubLight;
                 }
-                if bg <= 6 || bg == 8 {
-                    return ThemePreset::TokyoNight;
-                }
             }
         }
     }
-
-    if cfg!(target_os = "macos") {
-        if let Ok(output) = Command::new("defaults")
-            .args(["read", "-g", "AppleInterfaceStyle"])
-            .output()
-        {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            if output.status.success() && stdout.trim().eq_ignore_ascii_case("dark") {
-                return ThemePreset::TokyoNight;
-            }
-            return ThemePreset::GithubLight;
-        }
-    }
-
     ThemePreset::TokyoNight
+}
+
+pub fn detect_terminal_preset() -> ThemePreset {
+    preset_from_colorfgbg(std::env::var("COLORFGBG").ok().as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn light_only_when_terminal_reports_light_background() {
+        assert_eq!(
+            preset_from_colorfgbg(Some("0;15")),
+            ThemePreset::GithubLight
+        );
+        assert_eq!(preset_from_colorfgbg(Some("0;7")), ThemePreset::GithubLight);
+        assert_eq!(preset_from_colorfgbg(Some("15;0")), ThemePreset::TokyoNight);
+        assert_eq!(preset_from_colorfgbg(Some("15;8")), ThemePreset::TokyoNight);
+        assert_eq!(
+            preset_from_colorfgbg(Some("garbage")),
+            ThemePreset::TokyoNight
+        );
+        assert_eq!(preset_from_colorfgbg(None), ThemePreset::TokyoNight);
+    }
 }
