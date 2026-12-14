@@ -51,6 +51,7 @@ pub enum Action {
     ToggleTheme,
     OpenSettings,
     OpenConfig,
+    CheckUpdate,
     Help,
 }
 
@@ -99,6 +100,7 @@ impl Action {
             Action::ToggleTheme => "toggle_theme",
             Action::OpenSettings => "open_settings",
             Action::OpenConfig => "open_config",
+            Action::CheckUpdate => "check_update",
             Action::Help => "help",
         }
     }
@@ -148,6 +150,7 @@ impl Action {
                 Action::ToggleTheme => "Select theme preset (6 Light/Dark)",
                 Action::OpenSettings => "Open Settings (Language / Theme / Density)",
                 Action::OpenConfig => "Edit config.toml & hot-reload",
+                Action::CheckUpdate => "Check for updates / upgrade in place",
                 Action::Help => "Toggle keybinding help",
             };
         }
@@ -194,6 +197,7 @@ impl Action {
             Action::ToggleTheme => "选择主题色卡（实时预览 6 套 Light/Dark）",
             Action::OpenSettings => "打开设置（中英文 / 主题 / 排版密度）",
             Action::OpenConfig => "编辑 config.toml 并热重载",
+            Action::CheckUpdate => "检查更新并一键升级",
             Action::Help => "打开/关闭快捷键帮助",
         }
     }
@@ -259,6 +263,7 @@ impl Action {
             | Action::ToggleTheme
             | Action::OpenSettings
             | Action::OpenConfig
+            | Action::CheckUpdate
             | Action::Help
             | Action::Quit => {
                 if lang.is_en() {
@@ -314,6 +319,7 @@ impl Action {
             ToggleTheme,
             OpenSettings,
             OpenConfig,
+            CheckUpdate,
             Help,
             Quit,
         ]
@@ -515,6 +521,7 @@ pub fn default_keybinding_map() -> HashMap<String, Vec<String>> {
         ("toggle_theme", &["T"]),
         ("open_settings", &["s", "ctrl+,"]),
         ("open_config", &["K"]),
+        ("check_update", &["U"]),
         ("help", &["?"]),
     ];
 
@@ -1022,6 +1029,13 @@ mod tests {
         let keymap = Keymap::from_raw(&custom);
         let event = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT);
         assert_eq!(keymap.lookup(event), Some(Action::Run));
+    }
+
+    #[test]
+    fn check_update_has_default_keybinding() {
+        let keymap = Keymap::from_raw(&HashMap::new());
+        let event = KeyEvent::new(KeyCode::Char('U'), KeyModifiers::SHIFT);
+        assert_eq!(keymap.lookup(event), Some(Action::CheckUpdate));
     }
 
     #[test]

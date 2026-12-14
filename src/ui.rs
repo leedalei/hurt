@@ -1,4 +1,4 @@
-use crate::app::{App, FocusPane, Modal, ResponseTab, ToastKind, HTTP_METHODS};
+use crate::app::{App, FocusPane, Modal, ResponseTab, ToastKind, UpdateState, HTTP_METHODS};
 use crate::config::Action;
 use crate::i18n::{t, Language};
 use crate::runner::{EntryRunResult, RunResult};
@@ -1543,6 +1543,139 @@ fn render_modal(frame: &mut Frame, app: &App, theme: &Theme, modal: &Modal, area
 
             frame.render_widget(
                 List::new(items).style(Style::default().bg(theme.modal_bg)),
+                inner,
+            );
+        }
+        Modal::Update { state, scroll } => {
+            let popup = centered_rect(78, area.height.saturating_sub(6).max(14), area);
+            frame.render_widget(Clear, popup);
+            let block = Block::default()
+                .title(Span::styled(
+                    t(lang, " 检查更新 ", " Check for updates "),
+                    Style::default()
+                        .fg(theme.accent)
+                        .add_modifier(Modifier::BOLD),
+                ))
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme.border_focused))
+                .style(Style::default().bg(theme.modal_bg).fg(theme.fg));
+            let inner = block.inner(popup);
+            frame.render_widget(block, popup);
+
+            let mut lines: Vec<Line> = vec![
+                Line::from(Span::styled(
+                    format!(
+                        "  {}: v{}",
+                        t(lang, "当前版本", "Current"),
+                        crate::update::current_version()
+                    ),
+                    Style::default().fg(theme.fg_muted),
+                )),
+                Line::from(""),
+            ];
+
+            match state {
+                UpdateState::Checking => {
+                    lines.push(Line::from(Span::styled(
+                        t(lang, "  正在检查新版本…", "  Checking for updates…"),
+                        Style::default().fg(theme.fg),
+                    )));
+                }
+                UpdateState::UpToDate { latest } => {
+                    lines.push(Line::from(Span::styled(
+                        format!(
+                            "  {} v{latest}",
+                            t(lang, "已是最新版本", "Already up to date")
+                        ),
+                        Style::default().fg(theme.success),
+                    )));
+                }
+                UpdateState::Available {
+                    latest,
+                    url,
+                    changelog,
+                } => {
+                    lines.push(Line::from(Span::styled(
+                        format!(
+                            "  {} v{latest}",
+                            t(lang, "发现新版本", "New version available")
+                        ),
+                        Style::default()
+                            .fg(theme.warning)
+                            .add_modifier(Modifier::BOLD),
+                    )));
+                    lines.push(Line::from(Span::styled(
+                        format!("  {url}"),
+                        Style::default().fg(theme.fg_muted),
+                    )));
+                    lines.push(Line::from(""));
+                    if changelog.trim().is_empty() {
+                        lines.push(Line::from(Span::styled(
+                            t(
+                                lang,
+                                "  （该版本未提供更新日志）",
+                                "  (No changelog provided)",
+                            ),
+                            Style::default().fg(theme.fg_muted),
+                        )));
+                    } else {
+                        for line in changelog.lines() {
+                            lines.push(Line::from(Span::styled(
+                                format!("  {line}"),
+                                Style::default().fg(theme.fg),
+                            )));
+                        }
+                    }
+                    lines.push(Line::from(""));
+                    lines.push(Line::from(Span::styled(
+                        t(
+                            lang,
+                            "  Enter 立即升级 · j/k 滚动 · Esc 关闭",
+                            "  Enter to upgrade · j/k scroll · Esc close",
+                        ),
+                        Style::default().fg(theme.accent),
+                    )));
+                }
+                UpdateState::Upgrading => {
+                    lines.push(Line::from(Span::styled(
+                        t(
+                            lang,
+                            "  正在下载、校验并替换二进制…",
+                            "  Downloading, verifying and replacing the binary…",
+                        ),
+                        Style::default().fg(theme.fg),
+                    )));
+                }
+                UpdateState::Done { version } => {
+                    lines.push(Line::from(Span::styled(
+                        format!("  {} v{version}", t(lang, "已升级到", "Upgraded to")),
+                        Style::default()
+                            .fg(theme.success)
+                            .add_modifier(Modifier::BOLD),
+                    )));
+                    lines.push(Line::from(Span::styled(
+                        t(
+                            lang,
+                            "  重新启动 hurt 即可生效",
+                            "  Restart hurt to use the new version",
+                        ),
+                        Style::default().fg(theme.fg_muted),
+                    )));
+                }
+                UpdateState::Failed { message } => {
+                    lines.push(Line::from(Span::styled(
+                        format!("  {}: {message}", t(lang, "失败", "Failed")),
+                        Style::default().fg(theme.danger),
+                    )));
+                }
+            }
+
+            frame.render_widget(
+                Paragraph::new(lines)
+                    .scroll((*scroll, 0))
+                    .wrap(Wrap { trim: false })
+                    .style(Style::default().bg(theme.modal_bg)),
                 inner,
             );
         }

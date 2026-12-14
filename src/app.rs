@@ -5,7 +5,7 @@ use crate::i18n::{t, Language, UiDensity};
 use crate::runner::{execute_hurl, generate_and_open_html_report, RunResult};
 use crate::setup;
 use crate::theme::{Theme, ThemeMode, ThemePreset};
-use crate::update::{self, UpdateNotice};
+use crate::update::{self, UpdateNotice, UpdateStatus, UpgradeOutcome};
 use crate::workspace::{
     build_tree, copy_api_to_dir, create_api, create_group, delete_entry, duplicate_api,
     list_env_options, list_group_options, move_api_to_dir, parse_hurl_summary_from_str,
@@ -109,8 +109,33 @@ pub enum Modal {
         selected: usize,
         editing_global_dir: Option<String>,
     },
+    Update {
+        state: UpdateState,
+        scroll: u16,
+    },
     Help {
         scroll: u16,
+    },
+}
+
+/// 检查更新面板的状态机
+#[derive(Debug, Clone)]
+pub enum UpdateState {
+    Checking,
+    UpToDate {
+        latest: String,
+    },
+    Available {
+        latest: String,
+        url: String,
+        changelog: String,
+    },
+    Upgrading,
+    Done {
+        version: String,
+    },
+    Failed {
+        message: String,
     },
 }
 
@@ -160,6 +185,8 @@ pub struct App {
     run_tx: Sender<RunResult>,
     run_rx: Receiver<RunResult>,
     update_rx: Option<Receiver<UpdateNotice>>,
+    update_status_rx: Option<Receiver<UpdateStatus>>,
+    upgrade_rx: Option<Receiver<UpgradeOutcome>>,
     override_global_dir: Option<PathBuf>,
     override_theme: Option<ThemeMode>,
 }
@@ -217,6 +244,8 @@ impl App {
             run_tx,
             run_rx,
             update_rx,
+            update_status_rx: None,
+            upgrade_rx: None,
             override_global_dir: None,
             override_theme: None,
         };
@@ -266,17 +295,91 @@ impl App {
 
         if let Some(rx) = &self.update_rx {
             if let Ok(notice) = rx.try_recv() {
-                let message = format!(
-                    "{}: v{} · {} · {}",
-                    t(self.language, "发现新版本", "New version"),
-                    notice.latest,
-                    t(self.language, "运行 hurt upgrade 升级", "run hurt upgrade"),
-                    notice.url
-                );
+                let key = self.config.keymap.primary_key(Action::CheckUpdate);
+                let message = if self.language.is_en() {
+                    format!(
+                        "New version: v{} · press {key} to check & upgrade",
+                        notice.latest
+                    )
+                } else {
+                    format!("发现新版本: v{} · 按 {key} 检查并升级", notice.latest)
+                };
                 self.update_notice = Some(notice);
                 self.set_toast(message, ToastKind::Info);
                 changed = true;
             }
+        }
+
+        // 手动检查更新的结果
+        if let Some(status) = self
+            .update_status_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.update_status_rx = None;
+            let new_state = match (&status.latest, &status.error) {
+                (Some(latest), _) if status.update_available => {
+                    let url = status.release_url.clone().unwrap_or_default();
+                    self.update_notice = Some(UpdateNotice {
+                        latest: latest.clone(),
+                    });
+                    UpdateState::Available {
+                        latest: latest.clone(),
+                        url,
+                        changelog: status.changelog.clone().unwrap_or_default(),
+                    }
+                }
+                (Some(latest), _) => UpdateState::UpToDate {
+                    latest: latest.clone(),
+                },
+                (None, Some(err)) => UpdateState::Failed {
+                    message: err.clone(),
+                },
+                (None, None) => UpdateState::Failed {
+                    message: t(self.language, "未知错误", "Unknown error").to_string(),
+                },
+            };
+            if let Some(Modal::Update { state, .. }) = &mut self.modal {
+                *state = new_state;
+            }
+            changed = true;
+        }
+
+        // 一键升级的结果
+        if let Some(outcome) = self.upgrade_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.upgrade_rx = None;
+            match outcome {
+                UpgradeOutcome::Success { version } => {
+                    self.update_notice = None;
+                    if let Some(Modal::Update { state, .. }) = &mut self.modal {
+                        *state = UpdateState::Done {
+                            version: version.clone(),
+                        };
+                    }
+                    self.set_toast(
+                        format!(
+                            "{}: v{version}",
+                            t(self.language, "已升级到", "Upgraded to")
+                        ),
+                        ToastKind::Success,
+                    );
+                }
+                UpgradeOutcome::Failed(message) => {
+                    if let Some(Modal::Update { state, .. }) = &mut self.modal {
+                        *state = UpdateState::Failed {
+                            message: message.clone(),
+                        };
+                    }
+                    self.set_toast(
+                        format!(
+                            "{}: {message}",
+                            t(self.language, "升级失败", "Upgrade failed")
+                        ),
+                        ToastKind::Error,
+                    );
+                }
+            }
+            changed = true;
         }
         if !self.running_paths.is_empty() {
             self.spinner_tick = self.spinner_tick.wrapping_add(1);
@@ -700,6 +803,28 @@ impl App {
         };
 
         match &mut modal {
+            Modal::Update { state, scroll } => match event.code {
+                KeyCode::Esc => return,
+                KeyCode::Enter => {
+                    if matches!(state, UpdateState::Available { .. }) {
+                        self.upgrade_rx = Some(update::spawn_upgrade());
+                        *state = UpdateState::Upgrading;
+                    }
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    *scroll = scroll.saturating_add(1);
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    *scroll = scroll.saturating_sub(1);
+                }
+                KeyCode::PageDown => {
+                    *scroll = scroll.saturating_add(10);
+                }
+                KeyCode::PageUp => {
+                    *scroll = scroll.saturating_sub(10);
+                }
+                _ => {}
+            },
             Modal::Help { scroll } => match event.code {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('?') => return,
                 KeyCode::Down | KeyCode::Char('j') => {
@@ -1189,6 +1314,7 @@ impl App {
             }
             Action::SelectEnv => self.open_env_modal(),
             Action::Refresh => self.reload_workspace(),
+            Action::CheckUpdate => self.open_update_modal(),
             Action::OpenHtmlReport => self.open_html_report(),
             Action::CopyOutput => self.copy_response_body(),
             Action::CopyCurl => self.copy_curl_command(),
@@ -1573,6 +1699,14 @@ impl App {
             target_path: node.path,
             label,
             is_dir,
+        });
+    }
+
+    fn open_update_modal(&mut self) {
+        self.update_status_rx = Some(update::spawn_full_check());
+        self.modal = Some(Modal::Update {
+            state: UpdateState::Checking,
+            scroll: 0,
         });
     }
 
