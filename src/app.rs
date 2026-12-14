@@ -231,7 +231,23 @@ impl App {
             app.sync_selected_api();
         }
 
+        app.restore_remembered_env();
+
         app
+    }
+
+    /// 从配置恢复当前工作目录上次选中的环境变量文件（文件已不存在则忽略）
+    pub fn restore_remembered_env(&mut self) {
+        let Some(path) = self.config.remembered_env(&self.local_root) else {
+            return;
+        };
+        if !path.exists() {
+            return;
+        }
+        let options = list_env_options(&self.local_root, &self.config.global_dir);
+        if let Some(found) = options.into_iter().find(|opt| opt.path == path) {
+            self.selected_env = Some(found);
+        }
     }
 
     /// 记录启动时的 CLI 覆盖项（刷新重读配置时需要保留）
@@ -359,15 +375,28 @@ impl App {
         if let Some(env) = self.selected_env.clone() {
             if !env.path.exists() {
                 self.selected_env = None;
+                if let Err(err) = self.config.save_env_memory(&self.local_root, None) {
+                    notes.push(format!(
+                        "{}: {err}",
+                        t(
+                            self.language,
+                            "清除环境变量记忆失败",
+                            "Failed to clear env memory"
+                        )
+                    ));
+                }
                 notes.push(
                     t(
                         self.language,
-                        "已选环境变量文件不存在，已取消选择",
-                        "Selected env file is gone, cleared",
+                        "已选环境变量文件不存在，已取消选择并清除记忆",
+                        "Selected env file is gone, cleared and forgotten",
                     )
                     .to_string(),
                 );
             }
+        }
+        if self.selected_env.is_none() {
+            self.restore_remembered_env();
         }
 
         // 3. 重新扫描本地 + 全局目录树
@@ -882,15 +911,45 @@ impl App {
                 KeyCode::Enter => {
                     if let Some(choice) = options.get(*selected).cloned() {
                         self.selected_env = choice.clone();
+                        let env_path = choice.as_ref().map(|env| env.path.clone());
+                        if let Err(err) = self
+                            .config
+                            .save_env_memory(&self.local_root, env_path.as_deref())
+                        {
+                            self.set_toast(
+                                format!(
+                                    "{}: {err}",
+                                    t(
+                                        self.language,
+                                        "环境变量已切换，但写入记忆失败",
+                                        "Env switched, but saving memory failed",
+                                    )
+                                ),
+                                ToastKind::Error,
+                            );
+                            return;
+                        }
                         match choice {
                             Some(env) => {
                                 self.set_toast(
-                                    format!("已切换环境变量: {}", env.label),
+                                    format!(
+                                        "{}: {}{}",
+                                        t(self.language, "已切换环境变量", "Env file switched"),
+                                        env.label,
+                                        t(self.language, "（已记住）", " (remembered)")
+                                    ),
                                     ToastKind::Success,
                                 );
                             }
                             None => {
-                                self.set_toast("已关闭环境变量文件", ToastKind::Info);
+                                self.set_toast(
+                                    t(
+                                        self.language,
+                                        "已关闭环境变量文件（已清除记忆）",
+                                        "Env file cleared (memory removed)",
+                                    ),
+                                    ToastKind::Info,
+                                );
                             }
                         }
                         return;
@@ -1630,6 +1689,28 @@ mod tests {
         fs::remove_file(global.join("b.hurl")).unwrap();
         app.reload_workspace();
         assert_eq!(app.api_counts(), (1, 0));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn restores_remembered_env_on_startup() {
+        let base = temp_dir("envmem");
+        let local = base.join("local");
+        let global = base.join("global");
+        fs::create_dir_all(&local).unwrap();
+        fs::create_dir_all(&global).unwrap();
+        let env_file = local.join("local.env");
+        fs::write(&env_file, "base_url=http://localhost\n").unwrap();
+
+        let mut config =
+            AppConfig::load(Some(base.join("config.toml")), Some(global.clone()), None).unwrap();
+        config.check_updates = false;
+        config.save_env_memory(&local, Some(&env_file)).unwrap();
+
+        let app = App::new(config, local.clone()).with_overrides(Some(global), None);
+        let selected = app.selected_env.expect("应恢复记忆的环境变量文件");
+        assert_eq!(selected.path, env_file);
 
         let _ = fs::remove_dir_all(&base);
     }

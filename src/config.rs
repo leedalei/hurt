@@ -443,6 +443,9 @@ pub struct RawConfig {
     pub request_percent: u16,
     #[serde(default = "default_keybinding_map")]
     pub keybindings: HashMap<String, Vec<String>>,
+    /// 工作目录 -> 上次选中的环境变量文件路径
+    #[serde(default)]
+    pub env_memory: HashMap<String, String>,
 }
 
 fn default_global_dir_string() -> String {
@@ -539,6 +542,7 @@ impl Default for RawConfig {
             sidebar_percent: default_sidebar_percent(),
             request_percent: default_request_percent(),
             keybindings: default_keybinding_map(),
+            env_memory: HashMap::new(),
         }
     }
 }
@@ -609,6 +613,7 @@ pub struct AppConfig {
     pub sidebar_percent: u16,
     pub request_percent: u16,
     pub keymap: Keymap,
+    pub env_memory: HashMap<String, String>,
 }
 
 pub fn default_config_dir() -> PathBuf {
@@ -680,6 +685,7 @@ impl AppConfig {
             sidebar_percent: raw.sidebar_percent.clamp(16, 60),
             request_percent: raw.request_percent.clamp(20, 80),
             keymap,
+            env_memory: raw.env_memory,
         })
     }
 
@@ -737,6 +743,97 @@ impl AppConfig {
         self.upsert_top_level_key("global_dir", &format!("{stored:?}"))?;
         self.global_dir = canonical.clone();
         Ok(canonical)
+    }
+
+    /// 读取某个工作目录记住的环境变量文件
+    pub fn remembered_env(&self, local_root: &Path) -> Option<PathBuf> {
+        self.env_memory
+            .get(local_root.to_string_lossy().as_ref())
+            .map(PathBuf::from)
+    }
+
+    /// 记住（或清除）某个工作目录下选中的环境变量文件，并写回配置文件
+    pub fn save_env_memory(&mut self, local_root: &Path, env_path: Option<&Path>) -> Result<()> {
+        let key = local_root.to_string_lossy().to_string();
+        match env_path {
+            Some(path) => {
+                let value = path.to_string_lossy().to_string();
+                self.env_memory.insert(key.clone(), value.clone());
+                self.patch_table_key(
+                    "env_memory",
+                    &format!("{key:?}"),
+                    Some(&format!("{value:?}")),
+                )
+            }
+            None => {
+                self.env_memory.remove(&key);
+                self.patch_table_key("env_memory", &format!("{key:?}"), None)
+            }
+        }
+    }
+
+    /// 在不破坏注释的前提下增删某个表（如 [env_memory]）里的一条键值
+    fn patch_table_key(&self, table: &str, key_toml: &str, value_toml: Option<&str>) -> Result<()> {
+        let raw = fs::read_to_string(&self.config_path).unwrap_or_default();
+        let header = format!("[{table}]");
+
+        let mut before: Vec<String> = Vec::new();
+        let mut entries: Vec<String> = Vec::new();
+        let mut after: Vec<String> = Vec::new();
+        let mut state = 0u8; // 0 = 表之前，1 = 表内，2 = 表之后
+        let mut table_found = false;
+
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            let is_header = trimmed.starts_with('[') && !trimmed.starts_with("[[");
+            if is_header {
+                if trimmed == header {
+                    state = 1;
+                    table_found = true;
+                    continue;
+                } else if state == 1 {
+                    state = 2;
+                }
+            }
+            match state {
+                0 => before.push(line.to_string()),
+                1 => {
+                    if let Some((lhs, _)) = trimmed.split_once('=') {
+                        if lhs.trim() == key_toml {
+                            continue;
+                        }
+                    }
+                    entries.push(line.to_string());
+                }
+                _ => after.push(line.to_string()),
+            }
+        }
+
+        if let Some(value) = value_toml {
+            entries.push(format!("{key_toml} = {value}"));
+        }
+
+        let mut new_lines = before;
+        if table_found || !entries.is_empty() {
+            if !new_lines.is_empty()
+                && !new_lines
+                    .last()
+                    .map(|l| l.trim().is_empty())
+                    .unwrap_or(false)
+            {
+                new_lines.push(String::new());
+            }
+            new_lines.push(header);
+            new_lines.extend(entries);
+        }
+        new_lines.extend(after);
+
+        let mut final_text = new_lines.join("\n");
+        final_text.push('\n');
+        fs::write(&self.config_path, final_text).with_context(|| {
+            format!("写入配置表 `{table}` 失败: {}", self.config_path.display())
+        })?;
+        Ok(())
     }
 
     fn upsert_top_level_key(&self, key: &str, value_toml: &str) -> Result<()> {
@@ -810,7 +907,7 @@ fn render_initial_config(raw: &RawConfig) -> Result<String> {
     out.push_str("# 界面语言 / Language: \"zh\" | \"en\"\n");
     out.push_str(&format!("language = {:?}\n\n", raw.language.config_value()));
 
-    out.push_str("# 主题色卡 / Theme Preset:\n");
+    out.push_str("# 主题色卡 / Theme Preset（auto = 默认深色，仅当终端通过 COLORFGBG 报告浅色背景时用浅色）:\n");
     out.push_str("#   \"auto\" | \"github-light\" | \"flexoki-light\" | \"catppuccin-latte\"\n");
     out.push_str("#   \"tokyo-night\" | \"flexoki-dark\" | \"catppuccin-mocha\"\n");
     out.push_str(&format!("theme = {:?}\n\n", raw.theme.config_value()));
@@ -869,6 +966,14 @@ fn render_initial_config(raw: &RawConfig) -> Result<String> {
             ));
         }
     }
+
+    out.push_str(
+        "\n# 记忆的环境变量文件（按工作目录记住上次选择；在 TUI 里按 v 选择后自动写入）\n",
+    );
+    out.push_str(
+        "# Remembered env file per working directory (auto-written when you pick one with `v`)\n",
+    );
+    out.push_str("[env_memory]\n");
     Ok(out)
 }
 
@@ -917,5 +1022,39 @@ mod tests {
         let keymap = Keymap::from_raw(&custom);
         let event = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT);
         assert_eq!(keymap.lookup(event), Some(Action::Run));
+    }
+
+    #[test]
+    fn remembers_env_file_per_working_directory() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("hurt-cfg-test-{nanos}"));
+        fs::create_dir_all(&base).unwrap();
+        let cfg_path = base.join("config.toml");
+        let global = base.join("global");
+
+        let mut cfg = AppConfig::load(Some(cfg_path.clone()), Some(global.clone()), None).unwrap();
+        let root_a = base.join("a");
+        let root_b = base.join("b");
+        cfg.save_env_memory(&root_a, Some(Path::new("/tmp/a.env")))
+            .unwrap();
+        cfg.save_env_memory(&root_b, Some(Path::new("/tmp/b.env")))
+            .unwrap();
+        cfg.save_env_memory(&root_a, None).unwrap();
+
+        let reloaded = AppConfig::load(Some(cfg_path.clone()), Some(global), None).unwrap();
+        assert_eq!(reloaded.remembered_env(&root_a), None);
+        assert_eq!(
+            reloaded.remembered_env(&root_b),
+            Some(PathBuf::from("/tmp/b.env"))
+        );
+        // 原有注释不应被破坏
+        let text = fs::read_to_string(&cfg_path).unwrap();
+        assert!(text.contains("# 主题色卡"));
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

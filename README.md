@@ -65,7 +65,7 @@ Modern AI Agents excel at reading, editing, and running plain-text `.hurl` files
   - `3:Asserts` — Line-by-line `[Asserts]` pass/fail status &amp; `[Captures]` variables
   - `4:Raw` — Full verbose `hurl` diagnostic output
   - Multi-step chained request navigation (`<` / `>`) and single-pane zoom (`f`)
-- **Seamless Hurl Workflow**: Switch `.env` / `.vars` variable files (`v`), copy response body (`c`) or equivalent `cURL` (`C`), and open native Hurl HTML acceptance reports in your browser with one key (`H`).
+- **Seamless Hurl Workflow**: Switch `.env` / `.vars` variable files (`v`) — the selection is remembered per working directory — copy response body (`c`) or equivalent `cURL` (`C`), and open native Hurl HTML acceptance reports in your browser with one key (`H`).
 - **6 Curated Design Palettes**: `GitHub Light`, `Flexoki Light`, `Catppuccin Latte`, `Tokyo Night`, `Flexoki Dark`, and `Catppuccin Mocha` — with full-canvas light/dark rendering and live preview via `T`.
 - **Bilingual UI &amp; Visual Settings (`s`)**: Switch between **English** and **简体中文** live, tune UI density (`Compact` / `Normal` / `Comfortable`), adjust split ratios, and edit the **global directory path** inline (with `~/` expansion &amp; auto-creation) — all persisted automatically to `config.toml`.
 - **Fully Customizable Keybindings**: Inspired by Vim, Lazygit, and Yazi. Remap any action in `~/.config/hurt/config.toml` (supports single keys, `ctrl`/`alt`/`shift` combos, and multi-key lists) and hot-reload via `K`.
@@ -218,7 +218,7 @@ Generated automatically on first launch with bilingual comments:
 
 ```toml
 language = "en"              # "zh" | "en"
-theme = "auto"               # "auto" | "github-light" | "flexoki-light" | "catppuccin-latte" | "tokyo-night" | "flexoki-dark" | "catppuccin-mocha"
+theme = "auto"               # "auto" (dark unless the terminal reports a light background) | "github-light" | "flexoki-light" | "catppuccin-latte" | "tokyo-night" | "flexoki-dark" | "catppuccin-mocha"
 density = "normal"           # "compact" | "normal" | "comfortable"
 global_dir = "~/.config/hurt/global"
 hurl_bin = "hurl"
@@ -231,6 +231,10 @@ request_percent = 46
 run = ["enter", "ctrl+r", "f5"]
 open_settings = ["s", "ctrl+,"]
 toggle_theme = ["T"]
+
+# Auto-written: last env file picked with `v`, remembered per working directory
+[env_memory]
+"/path/to/project" = "/path/to/project/local.env"
 ```
 
 ## Contributing
